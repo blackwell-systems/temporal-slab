@@ -1,54 +1,40 @@
 # temporal-slab
 
-**Part of the [Drainability Project](https://github.com/blackwell-systems/drainability)** – Theory, measurement tools, and validation for structural memory leaks
+**Part of the [Drainability Project](https://github.com/blackwell-systems/drainability)** – Theory and measurement tools for memory retention in coarse-grained allocators
 
-**Research implementation validating the drainability framework for coarse-grained memory reclamation.**
+**A lifetime-aware slab allocator with epoch-based allocation routing.**
 
-temporal-slab is a lifetime-aware slab allocator that demonstrates epoch-based allocation routing can achieve bounded RSS under sustained churn by enforcing structural drainability. It provides deterministic memory reclamation at application-defined phase boundaries.
+temporal-slab groups allocations by epoch so that the slabs of a finished phase can be reclaimed together at an application-defined boundary. It provides deterministic memory reclamation at those boundaries.
 
-**Project Status:** Research prototype. Successfully validated drainability theory, leading to the publication *"Drainability: When Coarse-Grained Memory Reclamation Produces Bounded Retention"* (Blackwell, 2026).
+**Project Status:** Research prototype, developed alongside the drainability paper (*Drainability: Lifetime Alignment and Retention Amplification in Coarse-Grained Memory Reclamation*, Blackwell, 2026, preprint).
 
 ---
 
 ## Research Context
 
-This allocator was developed to validate a theoretical prediction: that allocation *routing* (which granule receives an allocation), not allocator *policy* (slab sizes, cache tuning), determines whether coarse-grained memory reclamation produces bounded or unbounded retention.
+In slab, arena and epoch allocators, a granule can be reclaimed only when every object in it has been freed, so a long-lived object placed among short-lived ones holds its whole granule. temporal-slab explores one remedy: routing allocations to per-epoch slabs, so that objects from the same phase share slabs and the slabs drain together.
 
-**Result:** The drainability framework paper establishes that:
-- Lifetime-aligned routing → O(1) bounded RSS (validated: 66.5% recycle rate)
-- Lifetime-mixed routing → Ω(t) unbounded growth (validated: 0.28% recycle rate)
-- 238× differential in recycle rates under identical allocator, differing only in routing
+The paper's results, from experiments on jemalloc and mimalloc and replayed allocation traces of real programs, put this in context: retention from mixed lifetimes is bounded but can be many times the live data, and routing by lifetime pays when short-lived objects build a large footprint around predictable long-lived ones, a condition that was uncommon in the real programs traced. See the [paper](https://doi.org/10.5281/zenodo.18653776) and [drainability-framework](https://github.com/blackwell-systems/drainability-framework).
 
-temporal-slab implements the structural invariants that enforce drainability:
+temporal-slab implements the structural invariants that keep each epoch's slabs drainable:
 - Per-epoch slab lists (prevents cross-lifetime mixing)
 - CLOSING state rejection (prevents post-boundary allocations)
 - Conservative recycling (free_count == capacity check)
-
-**Primary contribution:** The drainability paper, not the allocator. The paper's principles apply to jemalloc, tcmalloc, mimalloc—practitioners can improve their existing allocators by understanding lifetime-granularity alignment.
 
 ---
 
 ## What temporal-slab Demonstrates
 
-### 1. Bounded RSS Under Sustained Churn (Validated)
+### 1. Stable RSS Under Sustained Churn
 
-**Drainability validation experiments:**
-
-| Configuration | Recycle Rate | Net Slabs | RSS Behavior |
-|---------------|--------------|-----------|--------------|
-| Mixed lifetimes (violation) | 0.28% | ~493K (~1.9 GB) | Linear Ω(t) growth |
-| Isolated lifetimes (satisfaction) | 66.5% | ~2K (~8 MB) | Bounded O(1) plateau |
-
-**Differential:** 238× improvement in recycle rate validates drainability theory's predictions.
+**Sustained churn test (2000 cycles):**
+- Allocator committed bytes: 0.70 MB → 0.70 MB (0.0% drift)
+- RSS stable after working set builds
 
 **Mechanism:**
 - Per-epoch slab lists enforce structural isolation
 - epoch_close() deterministically reclaims empty slabs
 - Lifetime-aligned routing prevents granule pinning
-
-**Sustained churn test (2000 cycles):**
-- Allocator committed bytes: 0.70 MB → 0.70 MB (0.0% drift)
-- RSS stable after working set builds (no unbounded growth)
 
 ### 2. Deterministic Reclamation (Unique Feature)
 
@@ -448,21 +434,17 @@ examples/
 
 ## Relationship to Drainability Paper
 
-This allocator is the **reference implementation** cited by:
+temporal-slab was developed alongside:
 
-> Blackwell, D. (2026). *Drainability: When Coarse-Grained Memory Reclamation Produces Bounded Retention.* Technical Report. doi:10.5281/zenodo.18653776
+> Blackwell, D. (2026). *Drainability: Lifetime Alignment and Retention Amplification in Coarse-Grained Memory Reclamation.* Preprint. doi:10.5281/zenodo.18653776
 
-**Paper contributions:**
-- Alignment Theorem: Reclaimability ⟺ Drainability at boundary
-- Pinning Growth Theorem: Sustained violation → Ω(t) growth
-- Sharp dichotomy: O(1) vs Ω(t), no intermediate regime
+**The paper's results:**
+- A granule is reclaimable at its boundary exactly when it is drainable (alignment theorem)
+- Retention is bounded under both drainable and non-drainable routing; with mixed lifetimes, each long-lived object can cost up to a whole granule
+- An occupancy estimate predicts retained slabs, tested on jemalloc and mimalloc
+- Lifetime routing pays only under specific conditions, with a trace-based check for them
 
-**Allocator's role:**
-- Implements epoch-based routing (function ρ in paper)
-- Validates bounded retention under drainability satisfaction
-- Demonstrates 238× recycle-rate differential
-
-The paper's principles apply to ALL coarse-grained allocators (jemalloc, tcmalloc, mimalloc). You don't need to adopt temporal-slab to benefit from drainability—you need to route allocations to align with lifetime boundaries in whatever allocator you use.
+**Allocator's role:** temporal-slab implements epoch-based routing (the routing function ρ in the paper) inside the allocator. The paper's experiments use jemalloc and mimalloc, so its results apply to existing allocators; temporal-slab is one way to build routing in directly.
 
 ---
 
@@ -475,7 +457,7 @@ If using this allocator for research or validation:
   author    = {Blackwell, Dayna},
   title     = {temporal-slab: Lifetime-Aware Slab Allocator},
   year      = {2026},
-  note      = {Reference implementation for drainability framework}
+  note      = {Allocator developed alongside the drainability paper}
 }
 ```
 
@@ -483,10 +465,11 @@ If citing the drainability work:
 
 ```bibtex
 @techreport{blackwell2026drainability,
-  title     = {Drainability: When Coarse-Grained Memory Reclamation Produces Bounded Retention},
+  title     = {Drainability: Lifetime Alignment and Retention Amplification in Coarse-Grained Memory Reclamation},
   author    = {Blackwell, Dayna},
   year      = {2026},
-  doi       = {10.5281/zenodo.18653776}
+  doi       = {10.5281/zenodo.18653776},
+  note      = {Preprint}
 }
 ```
 

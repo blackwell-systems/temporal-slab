@@ -236,7 +236,7 @@ make CFLAGS="-DENABLE_LOCK_RANK_DEBUG=1 -I../include"
   - Low enough overhead for production use
 - **Diagnostic mode**: Time-bounded investigation when DSR drops
   - Identifies exact allocation sites (file:line) pinning epochs
-  - Provides actionable information for fixing structural leaks
+  - Provides actionable information for reducing structural retention
 
 **When NOT to use**:
 - Benchmarks comparing raw allocation performance
@@ -300,7 +300,7 @@ void check_drainability(void) {
            snap.dsr * 100.0, snap.drainable_closes, snap.total_closes);
 
     if (snap.dsr < 0.90) {
-        fprintf(stderr, "WARNING: Low DSR - investigate structural leaks\n");
+        fprintf(stderr, "WARNING: Low DSR - investigate structural retention\n");
     }
 }
 #endif
@@ -393,7 +393,7 @@ make ENABLE_DRAINPROF=1 \
 | `ENABLE_RSS_RECLAMATION` | 0 | ~1-5µs/epoch | Memory-constrained systems |
 | `ENABLE_DIAGNOSTIC_COUNTERS` | 0 | ~1-2% | RSS debugging |
 | `ENABLE_LOCK_RANK_DEBUG` | 0 | ~5-10% | Deadlock detection (dev) |
-| `ENABLE_DRAINPROF` | 0 | <2ns prod, ~25ns diag | Structural leak detection |
+| `ENABLE_DRAINPROF` | 0 | <2ns prod, ~25ns diag | Structural retention measurement |
 | `SLAB_PAGE_SIZE` | 4096 | Varies | Platform-specific tuning |
 
 ---
